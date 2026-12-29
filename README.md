@@ -1,12 +1,15 @@
-# Reminders app (stage 1)
+# Reminders app (stage 2)
 
-Stage 1: project setup, cloud APK build, and a working To do screen
-(add task, mark done, undo, swipe left to delete, varied praise).
+Stage 2 adds: deadlines, repeating nag notifications (sound + vibration, never
+stop until Done), tasks that slip to the next day and move to the top, and a
+Settings tab with a test-reminder button and Samsung battery steps.
 
-Habit, Goal and Settings tabs are placeholders for later stages.
+Habit and Goal tabs are still placeholders.
 
 ## Build the APK (no installs needed)
-1. Put all these files in a GitHub repository, on the `main` branch.
-2. Open the repository's Actions tab. The "Build APK" run starts by itself.
-3. When it turns green, open the run and download `reminder-app-apk` under Artifacts.
-4. Unzip it, copy `app-release.apk` to your phone, and install it.
+1. Upload all files in this folder to your GitHub repository (main branch),
+   replacing the stage 1 files. Do not forget `.github/workflows/build.yml`
+   and the `tool` folder.
+2. The "Build APK" run starts on the Actions tab.
+3. When it turns green, download `reminder-app-apk` from Artifacts, unzip it,
+   and install `app-release.apk` on your phone (it updates stage 1 in place).

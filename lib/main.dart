@@ -4,7 +4,14 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-void main() => runApp(const ReminderApp());
+import 'models.dart';
+import 'notifier.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Notifier.init();
+  runApp(const ReminderApp());
+}
 
 // ---------------------------------------------------------------------------
 // Design language: dark base, filled medium-strength cards, one color per type.
@@ -23,41 +30,25 @@ class AppColors {
   static const shade = Color.fromRGBO(15, 17, 21, 0.25);
 }
 
+const _weekdays = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
+];
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
+String fmtDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+
+String fmtTime(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute.toString().padLeft(2, '0');
+  return '$h:$m ${d.hour >= 12 ? 'PM' : 'AM'}';
+}
+
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-class Task {
-  Task({
-    required this.id,
-    required this.title,
-    this.note = '',
-    this.done = false,
-    DateTime? created,
-  }) : created = created ?? DateTime.now();
-
-  final String id;
-  String title;
-  String note;
-  bool done;
-  final DateTime created;
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'note': note,
-        'done': done,
-        'created': created.toIso8601String(),
-      };
-
-  factory Task.fromJson(Map<String, dynamic> j) => Task(
-        id: j['id'] as String,
-        title: j['title'] as String,
-        note: (j['note'] as String?) ?? '',
-        done: (j['done'] as bool?) ?? false,
-        created: DateTime.tryParse((j['created'] as String?) ?? ''),
-      );
-}
-
 const List<String> kPraise = [
   "Yeah, I knew you could do this.",
   "Look at you go.",
@@ -77,8 +68,23 @@ class TaskStore extends ChangeNotifier {
   final List<Task> tasks = [];
   final List<int> _recentPraise = [];
   final Random _rng = Random();
+  int _nextSlot = 1;
 
-  List<Task> get active => tasks.where((t) => !t.done).toList();
+  List<Task> get active {
+    final list = tasks.where((t) => !t.done).toList();
+    list.sort((a, b) {
+      final m = b.movedDays.compareTo(a.movedDays);
+      if (m != 0) return m;
+      final ad = a.due;
+      final bd = b.due;
+      if (ad != null && bd != null) return ad.compareTo(bd);
+      if (ad != null) return -1;
+      if (bd != null) return 1;
+      return b.created.compareTo(a.created);
+    });
+    return list;
+  }
+
   List<Task> get finished => tasks.where((t) => t.done).toList();
   int get doneCount => finished.length;
   int get total => tasks.length;
@@ -92,26 +98,40 @@ class TaskStore extends ChangeNotifier {
         ..clear()
         ..addAll(list.map((e) => Task.fromJson(e as Map<String, dynamic>)));
     }
+    _nextSlot = prefs.getInt('nextSlot') ?? 1;
     notifyListeners();
+    await rescheduleAll();
   }
 
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         'tasks', jsonEncode(tasks.map((t) => t.toJson()).toList()));
+    await prefs.setInt('nextSlot', _nextSlot);
   }
 
-  void add(String title, String note) {
-    tasks.insert(
-      0,
-      Task(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: title,
-        note: note,
-      ),
+  /// Refills the nag schedule for every open task with a deadline.
+  Future<void> rescheduleAll() async {
+    for (final t in tasks) {
+      if (!t.done && t.due != null) {
+        await Notifier.scheduleFor(t);
+      }
+    }
+  }
+
+  void add(String title, String note, DateTime? due, int nagMinutes) {
+    final t = Task(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      title: title,
+      note: note,
+      due: due,
+      nagMinutes: nagMinutes,
+      slot: _nextSlot++,
     );
+    tasks.insert(0, t);
     _save();
     notifyListeners();
+    Notifier.scheduleFor(t);
   }
 
   /// Marks a task done and returns a praise line that was not used recently.
@@ -119,6 +139,7 @@ class TaskStore extends ChangeNotifier {
     t.done = true;
     _save();
     notifyListeners();
+    Notifier.cancelFor(t);
     return _nextPraise();
   }
 
@@ -126,12 +147,14 @@ class TaskStore extends ChangeNotifier {
     t.done = false;
     _save();
     notifyListeners();
+    Notifier.scheduleFor(t);
   }
 
   void remove(Task t) {
     tasks.removeWhere((x) => x.id == t.id);
     _save();
     notifyListeners();
+    Notifier.cancelFor(t);
   }
 
   String _nextPraise() {
@@ -177,21 +200,32 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final TaskStore store = TaskStore();
   int tab = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     store.addListener(_refresh);
     store.load();
+    Notifier.requestPermissions();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      store.rescheduleAll();
+      setState(() {});
+    }
   }
 
   void _refresh() => setState(() {});
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     store.removeListener(_refresh);
     super.dispose();
   }
@@ -206,8 +240,8 @@ class _HomePageState extends State<HomePage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => AddTaskSheet(
-        onSave: (title, note) {
-          store.add(title, note);
+        onSave: (title, note, due, nag) {
+          store.add(title, note, due, nag);
           Navigator.of(ctx).pop();
         },
       ),
@@ -245,9 +279,11 @@ class _HomePageState extends State<HomePage> {
           index: tab,
           children: [
             TodoPage(store: store),
-            const ComingSoon(emoji: '🔁', title: 'Habits', line: 'Coming in a later stage.'),
-            const ComingSoon(emoji: '🎯', title: 'Goals', line: 'Coming in a later stage.'),
-            const ComingSoon(emoji: '⚙️', title: 'Settings', line: 'Coming in a later stage.'),
+            const ComingSoon(
+                emoji: '🔁', title: 'Habits', line: 'Coming in a later stage.'),
+            const ComingSoon(
+                emoji: '🎯', title: 'Goals', line: 'Coming in a later stage.'),
+            const SetupPage(),
           ],
         ),
       ),
@@ -313,16 +349,100 @@ class ComingSoon extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
+// Setup / test screen (the Settings tab for now)
+// ---------------------------------------------------------------------------
+class SetupPage extends StatelessWidget {
+  const SetupPage({super.key});
+
+  Widget _card(String label, List<Widget> children) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.slate,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
+      );
+
+  Widget _button(String text, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: onTap,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: AppColors.bg,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            child:
+                Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
+        ),
+      );
+
+  Widget _line(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(text,
+            style: const TextStyle(fontSize: 13, color: AppColors.text)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 90),
+      children: [
+        const Text('Settings',
+            style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        const SizedBox(height: 2),
+        const Text('Reminder setup',
+            style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w500,
+                color: AppColors.text)),
+        const SizedBox(height: 12),
+        _card('CHECK IT WORKS', [
+          _button('Allow notifications', () => Notifier.requestPermissions()),
+          _button('Send a test reminder in 10 seconds', () async {
+            await Notifier.scheduleTest();
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Test reminder coming in 10 seconds. '
+                    'Lock your phone to check sound and vibration.'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }),
+        ]),
+        _card('SAMSUNG BATTERY STEPS (DO ONCE)', [
+          _line('1. Settings > Apps > Reminders > Battery > Unrestricted.'),
+          _line('2. Settings > Battery > Background usage limits > '
+              'Never sleeping apps > add Reminders.'),
+          _line('3. Settings > Apps > Reminders > Notifications: on, with '
+              'sound and vibration allowed.'),
+          _line('4. Settings > Apps > Special access > Alarms & reminders: '
+              'allow Reminders if it is listed.'),
+        ]),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // To do screen
 // ---------------------------------------------------------------------------
-const _weekdays = [
-  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
-];
-const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-];
-
 class TodoPage extends StatelessWidget {
   const TodoPage({super.key, required this.store});
 
@@ -483,9 +603,31 @@ class TaskCard extends StatelessWidget {
   final VoidCallback onUndo;
   final VoidCallback onDelete;
 
+  String _label() {
+    if (task.done) return 'DONE';
+    final moved = task.movedDays;
+    if (moved > 0) {
+      final eff = task.effectiveDue!;
+      return moved == 1
+          ? 'MOVED · ${fmtDate(eff).toUpperCase()}'
+          : 'SLIPPED $moved DAYS · ${fmtDate(eff).toUpperCase()}';
+    }
+    return 'TASK';
+  }
+
+  String? _dueLine() {
+    final d = task.due;
+    if (d == null) return null;
+    return 'Due ${fmtDate(d)} · ${fmtTime(d)} · nags every ${task.nagMinutes} min';
+  }
+
   @override
   Widget build(BuildContext context) {
     final done = task.done;
+    final moved = task.movedDays > 0;
+    final cardColor = moved ? AppColors.red : AppColors.taskGreen;
+    final dueLine = _dueLine();
+
     return Dismissible(
       key: ValueKey('dismiss-${task.id}'),
       direction: DismissDirection.endToStart,
@@ -507,14 +649,14 @@ class TaskCard extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppColors.taskGreen,
+            color: cardColor,
             borderRadius: BorderRadius.circular(18),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                done ? 'DONE' : 'TASK',
+                _label(),
                 style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,
@@ -530,6 +672,12 @@ class TaskCard extends StatelessWidget {
                   decoration: done ? TextDecoration.lineThrough : null,
                 ),
               ),
+              if (dueLine != null) ...[
+                const SizedBox(height: 4),
+                Text(dueLine,
+                    style: const TextStyle(
+                        fontSize: 11, color: AppColors.white)),
+              ],
               if (task.note.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(task.note,
@@ -537,29 +685,24 @@ class TaskCard extends StatelessWidget {
                         fontSize: 12, color: AppColors.white)),
               ],
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: done ? onUndo : onDone,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: done ? AppColors.shade : AppColors.bg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          done ? 'Undo' : 'Done',
-                          style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.text),
-                        ),
-                      ),
-                    ),
+              GestureDetector(
+                onTap: done ? onUndo : onDone,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: done ? AppColors.shade : AppColors.bg,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                ],
+                  child: Text(
+                    done ? 'Undo' : 'Done',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.text),
+                  ),
+                ),
               ),
             ],
           ),
@@ -575,7 +718,8 @@ class TaskCard extends StatelessWidget {
 class AddTaskSheet extends StatefulWidget {
   const AddTaskSheet({super.key, required this.onSave});
 
-  final void Function(String title, String note) onSave;
+  final void Function(String title, String note, DateTime? due, int nag)
+      onSave;
 
   @override
   State<AddTaskSheet> createState() => _AddTaskSheetState();
@@ -584,6 +728,8 @@ class AddTaskSheet extends StatefulWidget {
 class _AddTaskSheetState extends State<AddTaskSheet> {
   final _title = TextEditingController();
   final _note = TextEditingController();
+  DateTime? _due;
+  int _nag = 30;
 
   @override
   void dispose() {
@@ -595,7 +741,25 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   void _save() {
     final title = _title.text.trim();
     if (title.isEmpty) return;
-    widget.onSave(title, _note.text.trim());
+    widget.onSave(title, _note.text.trim(), _due, _nag);
+  }
+
+  Future<void> _pickDue() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _due ?? now,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 365 * 3)),
+    );
+    if (d == null || !mounted) return;
+    final t = await showTimePicker(
+      context: context,
+      initialTime:
+          TimeOfDay.fromDateTime(_due ?? now.add(const Duration(hours: 1))),
+    );
+    if (t == null || !mounted) return;
+    setState(() => _due = DateTime(d.year, d.month, d.day, t.hour, t.minute));
   }
 
   InputDecoration _field(String hint) => InputDecoration(
@@ -611,9 +775,36 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       );
 
+  Widget _nagChip(int minutes) {
+    final selected = _nag == minutes;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _nag = minutes),
+        child: Container(
+          margin: const EdgeInsets.only(right: 6),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.accent : AppColors.slate,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            '$minutes min',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: selected ? AppColors.bg : AppColors.text,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final due = _due;
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
           16, 12, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(
@@ -643,7 +834,6 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             textCapitalization: TextCapitalization.sentences,
             style: const TextStyle(color: AppColors.text),
             decoration: _field('Task, for example: Pay electricity bill'),
-            onSubmitted: (_) => _save(),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -652,6 +842,51 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             style: const TextStyle(color: AppColors.text),
             decoration: _field('Note (optional)'),
           ),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: _pickDue,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.slate,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      due == null
+                          ? '⏰ Set a deadline (optional)'
+                          : '⏰ ${fmtDate(due)} · ${fmtTime(due)}',
+                      style: TextStyle(
+                        color: due == null ? AppColors.muted : AppColors.text,
+                      ),
+                    ),
+                  ),
+                  if (due != null)
+                    GestureDetector(
+                      onTap: () => setState(() => _due = null),
+                      child: const Text('Clear',
+                          style:
+                              TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (due != null) ...[
+            const SizedBox(height: 10),
+            const Text('Nag me every',
+                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            const SizedBox(height: 6),
+            Row(children: [_nagChip(15), _nagChip(30), _nagChip(60)]),
+            const SizedBox(height: 4),
+            const Text(
+              'Reminders start at the deadline and repeat until you tap Done.',
+              style: TextStyle(fontSize: 11, color: AppColors.muted),
+            ),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
