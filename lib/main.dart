@@ -210,7 +210,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     store.addListener(_refresh);
     store.load();
-    Notifier.requestPermissions();
+    // Ask once the first screen is visible, so Android can show the prompt.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      await Notifier.requestPermissions();
+    });
   }
 
   @override
@@ -351,8 +355,45 @@ class ComingSoon extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Setup / test screen (the Settings tab for now)
 // ---------------------------------------------------------------------------
-class SetupPage extends StatelessWidget {
+class SetupPage extends StatefulWidget {
   const SetupPage({super.key});
+
+  @override
+  State<SetupPage> createState() => _SetupPageState();
+}
+
+class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
+  Map<String, String> _status = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    final s = await Notifier.status();
+    if (!mounted) return;
+    setState(() => _status = s);
+  }
+
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
 
   Widget _card(String label, List<Widget> children) => Container(
         width: double.infinity,
@@ -373,15 +414,16 @@ class SetupPage extends StatelessWidget {
         ),
       );
 
-  Widget _button(String text, VoidCallback onTap) => Padding(
+  Widget _button(String text, VoidCallback onTap, {bool primary = true}) =>
+      Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: SizedBox(
           width: double.infinity,
           child: FilledButton(
             onPressed: onTap,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.accent,
-              foregroundColor: AppColors.bg,
+              backgroundColor: primary ? AppColors.accent : AppColors.surface,
+              foregroundColor: primary ? AppColors.bg : AppColors.text,
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
@@ -392,11 +434,18 @@ class SetupPage extends StatelessWidget {
         ),
       );
 
-  Widget _line(String text) => Padding(
+  Widget _line(String text, {Color color = AppColors.text}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text,
-            style: const TextStyle(fontSize: 13, color: AppColors.text)),
+        child: Text(text, style: TextStyle(fontSize: 13, color: color)),
       );
+
+  Widget _statusLine(String key, String value) {
+    final bad = value == 'BLOCKED' ||
+        value == 'FAILED' ||
+        value == 'not allowed' ||
+        value.startsWith('failed');
+    return _line('$key: $value', color: bad ? AppColors.red : AppColors.text);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -412,28 +461,43 @@ class SetupPage extends StatelessWidget {
                 fontWeight: FontWeight.w500,
                 color: AppColors.text)),
         const SizedBox(height: 12),
-        _card('CHECK IT WORKS', [
-          _button('Allow notifications', () => Notifier.requestPermissions()),
+        _card('WHAT THE APP SEES RIGHT NOW', [
+          if (_status.isEmpty) _line('Checking...'),
+          for (final e in _status.entries) _statusLine(e.key, e.value),
+          const SizedBox(height: 4),
+          _button('Refresh', _load, primary: false),
+        ]),
+        _card('FIX PERMISSIONS (OPENS ANDROID SETTINGS)', [
+          _button('1. Allow notifications', () async {
+            await Notifier.requestPermissions();
+            _load();
+          }),
+          _button('2. Open notification settings', () async {
+            await Notifier.openNotificationSettings();
+          }),
+          _button('3. Open alarms & reminders setting', () async {
+            await Notifier.openAlarmSettings();
+          }),
+          _button('4. Open app info (battery)', () async {
+            await Notifier.openAppDetails();
+          }),
+        ]),
+        _card('TESTS', [
+          _button('Show a notification now', () async {
+            await Notifier.showNow();
+            _toast('Sent. Pull down your notification shade.');
+            _load();
+          }),
           _button('Send a test reminder in 10 seconds', () async {
             await Notifier.scheduleTest();
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Test reminder coming in 10 seconds. '
-                    'Lock your phone to check sound and vibration.'),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
+            _toast('Coming in 10 seconds. Lock your phone and wait.');
+            _load();
           }),
         ]),
         _card('SAMSUNG BATTERY STEPS (DO ONCE)', [
-          _line('1. Settings > Apps > Reminders > Battery > Unrestricted.'),
-          _line('2. Settings > Battery > Background usage limits > '
+          _line('Settings > Battery > Background usage limits > '
               'Never sleeping apps > add Reminders.'),
-          _line('3. Settings > Apps > Reminders > Notifications: on, with '
-              'sound and vibration allowed.'),
-          _line('4. Settings > Apps > Special access > Alarms & reminders: '
-              'allow Reminders if it is listed.'),
+          _line('Settings > Apps > Reminders > Battery > Unrestricted.'),
         ]),
       ],
     );
