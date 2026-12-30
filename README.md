@@ -1,15 +1,14 @@
-# Reminders app (stage 2, fix 2)
+# Reminders app (stage 3)
 
-Stage 2 adds: deadlines, repeating nag notifications (sound + vibration, never
-stop until Done), tasks that slip to the next day and move to the top, and a
-Settings tab with a test-reminder button and Samsung battery steps.
+Stage 3: centered date header with week and month progress, a gentle
+welcome-back card, escalating red for overdue tasks, the Move menu (Tomorrow,
+Weekend, Drop), and the Habit tab (count, yes or no, timed).
 
-Habit and Goal tabs are still placeholders.
+Goals are still a placeholder. Habit reminders come later.
 
-## Build the APK (no installs needed)
-1. Upload all files in this folder to your GitHub repository (main branch),
-   replacing the stage 1 files. Do not forget `.github/workflows/build.yml`
-   and the `tool` folder.
-2. The "Build APK" run starts on the Actions tab.
-3. When it turns green, download `reminder-app-apk` from Artifacts, unzip it,
-   and install `app-release.apk` on your phone (it updates stage 1 in place).
+## Build the APK
+1. Upload everything in this folder to your GitHub repository (main branch),
+   replacing the old files. Keep `.github/workflows/build.yml` and `tool/`.
+2. Wait for the "Build APK" run to turn green on the Actions tab.
+3. Download `reminder-app-apk` from Artifacts and install `app-release.apk`
+   over the old one. Your saved tasks stay.

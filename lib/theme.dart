@@ -1,0 +1,100 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+// Design language: dark base, filled medium-strength cards, one color per type.
+class AppColors {
+  static const bg = Color(0xFF0F1115);
+  static const surface = Color(0xFF181B22);
+  static const slate = Color(0xFF23272F);
+  static const text = Color(0xFFECEEF2);
+  static const muted = Color(0xFF8A909C);
+  static const accent = Color(0xFF3ECF8E);
+  static const winsGreen = Color(0xFF2F8F68);
+  static const taskGreen = Color(0xFF247A58);
+  static const blue = Color(0xFF3A6FB8);
+  static const purple = Color(0xFF6A5AD0);
+  static const red = Color(0xFFB5403F);
+  static const white = Color(0xFFF4F4F6);
+  static const shade = Color.fromRGBO(15, 17, 21, 0.25);
+
+  /// Light red for a task one day late, darker the longer it has waited.
+  static Color overdue(int days) {
+    if (days <= 1) return const Color(0xFFC4605C);
+    if (days <= 3) return const Color(0xFFB5403F);
+    if (days <= 6) return const Color(0xFF9A2F2F);
+    return const Color(0xFF7A1F22);
+  }
+}
+
+const List<String> weekdays = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
+];
+const List<String> monthsFull = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+const List<String> monthsShort = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
+String fmtDate(DateTime d) => '${d.day} ${monthsShort[d.month - 1]}';
+
+String fmtTime(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute.toString().padLeft(2, '0');
+  return '$h:$m ${d.hour >= 12 ? 'PM' : 'AM'}';
+}
+
+/// A calendar-day key such as "2026-12-31", used to reset habits each day.
+String dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
+
+const List<String> kPraise = [
+  "Yeah, I knew you could do this.",
+  "Look at you go.",
+  "That's one. Keep rolling.",
+  "Small win, real win.",
+  "Proud of you.",
+  "Done. Easy for you.",
+  "Boom. Next?",
+  "You said you would, and you did.",
+  "Well done.",
+  "That counts. Always.",
+  "Nice. Momentum is building.",
+  "Told you that you had it.",
+];
+
+/// Picks a praise line that was not used in the last few wins.
+class Praise {
+  static final Random _rng = Random();
+  static final List<int> _recent = [];
+
+  static String next() {
+    int pick;
+    do {
+      pick = _rng.nextInt(kPraise.length);
+    } while (_recent.contains(pick));
+    _recent.add(pick);
+    if (_recent.length > 5) _recent.removeAt(0);
+    return kPraise[pick];
+  }
+}
+
+void showPraise(BuildContext context, String msg) {
+  final m = ScaffoldMessenger.of(context);
+  m.hideCurrentSnackBar();
+  m.showSnackBar(
+    SnackBar(
+      content: Text(
+        msg,
+        style:
+            const TextStyle(color: AppColors.bg, fontWeight: FontWeight.w600),
+      ),
+      backgroundColor: AppColors.accent,
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 2),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+  );
+}
