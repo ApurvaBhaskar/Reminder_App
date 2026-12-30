@@ -65,6 +65,21 @@ if kts.exists():
         if n == 0:
             sys.exit("patch_android: compileOptions not found in build.gradle.kts")
         g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+    if "isMinifyEnabled" not in g:
+        # The notification library breaks if R8 shrinks the release build
+        # ("Missing type parameter"), so shrinking is switched off.
+        g, n = re.subn(
+            r"(buildTypes\s*\{\s*release\s*\{)",
+            r"\1\n            isMinifyEnabled = false\n            isShrinkResources = false",
+            g,
+            count=1,
+        )
+        if n == 0:
+            g += (
+                "\nandroid {\n    buildTypes {\n        getByName(\"release\") {\n"
+                "            isMinifyEnabled = false\n            isShrinkResources = false\n"
+                "        }\n    }\n}\n"
+            )
     kts.write_text(g)
     print("patch_android: build.gradle.kts updated")
 elif groovy.exists():
@@ -79,6 +94,19 @@ elif groovy.exists():
         if n == 0:
             sys.exit("patch_android: compileOptions not found in build.gradle")
         g += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+    if "minifyEnabled" not in g:
+        g, n = re.subn(
+            r"(buildTypes\s*\{\s*release\s*\{)",
+            r"\1\n            minifyEnabled false\n            shrinkResources false",
+            g,
+            count=1,
+        )
+        if n == 0:
+            g += (
+                "\nandroid {\n    buildTypes {\n        release {\n"
+                "            minifyEnabled false\n            shrinkResources false\n"
+                "        }\n    }\n}\n"
+            )
     groovy.write_text(g)
     print("patch_android: build.gradle updated")
 else:

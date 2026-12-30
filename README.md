@@ -1,4 +1,4 @@
-# Reminders app (stage 2, fix 1)
+# Reminders app (stage 2, fix 2)
 
 Stage 2 adds: deadlines, repeating nag notifications (sound + vibration, never
 stop until Done), tasks that slip to the next day and move to the top, and a
