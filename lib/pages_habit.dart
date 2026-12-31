@@ -6,54 +6,58 @@ import 'models.dart';
 import 'stores.dart';
 import 'theme.dart';
 
-class HabitPage extends StatelessWidget {
+class HabitPage extends StatefulWidget {
   const HabitPage({super.key, required this.store});
 
   final HabitStore store;
 
   @override
+  State<HabitPage> createState() => _HabitPageState();
+}
+
+class _HabitPageState extends State<HabitPage> {
+  int? filter; // null means All
+
+  @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final store = widget.store;
+    final shownHabits = filter == null
+        ? store.habits
+        : store.habits.where((h) => h.periodIndex == filter).toList();
     final doneCount = store.habits.where((h) => h.done).length;
     final total = store.habits.length;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 90),
       children: [
-        Center(
-          child: Column(
-            children: [
-              Text(weekdays[now.weekday - 1],
-                  style:
-                      const TextStyle(fontSize: 14, color: AppColors.muted)),
-              Text('Habits',
-                  style: const TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.text)),
-              const SizedBox(height: 2),
-              Text(
-                total == 0 ? 'Build your routine' : '$doneCount of $total done today',
-                style: const TextStyle(fontSize: 13, color: AppColors.muted),
-              ),
-            ],
-          ),
+        PageHeader(
+          icon: Icons.repeat,
+          title: 'Habits',
+          subtitle: total == 0
+              ? 'Build your routine'
+              : '$doneCount of $total met this period',
+          color: const Color(0xFF6FA8F0),
         ),
-        const SizedBox(height: 14),
-        if (store.habits.isEmpty)
+        const SizedBox(height: 12),
+        HorizonChips(
+            selected: filter, onChanged: (v) => setState(() => filter = v)),
+        const SizedBox(height: 12),
+        if (shownHabits.isEmpty)
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: AppColors.slate,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: const Text(
-              'No habits yet. Tap the + button to add one, like drinking water 8 times a day.',
-              style: TextStyle(color: AppColors.muted),
+            child: Text(
+              store.habits.isEmpty
+                  ? 'No habits yet. Tap the + button to add one, like calling your parents every day or posting twice a week.'
+                  : 'No habits under this filter.',
+              style: const TextStyle(color: AppColors.muted, fontSize: 14),
             ),
           )
         else
-          for (final h in store.habits)
+          for (final h in shownHabits)
             Dismissible(
               key: ValueKey('habit-${h.id}'),
               direction: DismissDirection.endToStart,
@@ -95,9 +99,9 @@ Widget _shell({required Color color, required Widget child, bool dim = false}) {
   );
 }
 
-String _streakText(int streak) {
-  if (streak <= 0) return 'Start your streak today';
-  return streak == 1 ? 'Streak: 1 day' : 'Streak: $streak days';
+String _streakText(int streak, [String unit = 'day']) {
+  if (streak <= 0) return 'Start your streak';
+  return streak == 1 ? 'Streak: 1 $unit' : 'Streak: $streak ${unit}s';
 }
 
 Widget _pill(String text, VoidCallback onTap, {bool dark = true}) {
@@ -113,7 +117,7 @@ Widget _pill(String text, VoidCallback onTap, {bool dark = true}) {
         ),
         child: Text(text,
             style: const TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w500,
                 color: AppColors.text)),
       ),
@@ -139,9 +143,9 @@ class CountCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('COUNT · ${h.target} A DAY',
+          Text('${h.period.label.toUpperCase()} · ${h.target} ${h.period.perWord.toUpperCase()}',
               style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: AppColors.white)),
           const SizedBox(height: 4),
@@ -167,7 +171,7 @@ class CountCard extends StatelessWidget {
                       margin: EdgeInsets.only(right: i == h.target - 1 ? 0 : 3),
                       decoration: BoxDecoration(
                         color: i < h.progress
-                            ? AppColors.white
+                            ? shadeGreen(i, h.target)
                             : const Color.fromRGBO(244, 244, 246, 0.3),
                         borderRadius: BorderRadius.circular(4),
                       ),
@@ -186,12 +190,15 @@ class CountCard extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 6),
-          Text(_streakText(store.streakOf(h)),
-              style: const TextStyle(fontSize: 12, color: AppColors.white)),
+          Text(_streakText(store.streakOf(h), h.period.unitWord),
+              style: const TextStyle(fontSize: 14, color: AppColors.white)),
           const SizedBox(height: 10),
           Row(
             children: [
-              _pill(h.done ? 'Done for today' : '+1', () {
+              _pill(
+                  h.done
+                      ? 'Done for this ${h.period.unitWord}'
+                      : (h.period == Horizon.daily ? '+1' : 'Did it'), () {
                 final p = store.tap(h);
                 if (p != null) showPraise(context, p);
               }),
@@ -232,7 +239,7 @@ class YesNoCard extends StatelessWidget {
                 children: [
                   const Text('YES OR NO',
                       style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w500,
                           color: AppColors.white)),
                   const SizedBox(height: 4),
@@ -248,7 +255,7 @@ class YesNoCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(_streakText(store.streakOf(h)),
                       style: const TextStyle(
-                          fontSize: 12, color: AppColors.white)),
+                          fontSize: 13, color: AppColors.white)),
                 ],
               ),
             ),
@@ -364,7 +371,7 @@ class _TimedCardState extends State<TimedCard> {
                           ? _remaining(end)
                           : '${h.target}m',
                   style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w500,
                       color: AppColors.white),
                 ),
@@ -378,7 +385,7 @@ class _TimedCardState extends State<TimedCard> {
               children: [
                 Text('TIMED · ${h.target} MIN',
                     style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w500,
                         color: AppColors.white)),
                 const SizedBox(height: 4),
@@ -390,7 +397,7 @@ class _TimedCardState extends State<TimedCard> {
                 const SizedBox(height: 2),
                 Text(_streakText(widget.store.streakOf(h)),
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.white)),
+                        fontSize: 13, color: AppColors.white)),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -419,7 +426,8 @@ class _TimedCardState extends State<TimedCard> {
 class AddHabitSheet extends StatefulWidget {
   const AddHabitSheet({super.key, required this.onSave});
 
-  final void Function(String title, HabitType type, int target) onSave;
+  final void Function(String title, HabitType type, int target, int period)
+      onSave;
 
   @override
   State<AddHabitSheet> createState() => _AddHabitSheetState();
@@ -428,7 +436,9 @@ class AddHabitSheet extends StatefulWidget {
 class _AddHabitSheetState extends State<AddHabitSheet> {
   final _title = TextEditingController();
   HabitType _type = HabitType.count;
+  int _period = 0; // 0 daily, 1 weekly, 2 monthly, 3 yearly
   int _count = 8;
+  int _times = 2;
   int _minutes = 20;
 
   @override
@@ -440,12 +450,17 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
   void _save() {
     final title = _title.text.trim();
     if (title.isEmpty) return;
-    final target = _type == HabitType.count
-        ? _count
-        : _type == HabitType.timed
-            ? _minutes
-            : 1;
-    widget.onSave(title, _type, target);
+    int target;
+    if (_period != 0) {
+      target = _times;
+    } else if (_type == HabitType.count) {
+      target = _count;
+    } else if (_type == HabitType.timed) {
+      target = _minutes;
+    } else {
+      target = 1;
+    }
+    widget.onSave(title, _type, target, _period);
   }
 
   Widget _chip(String text, HabitType type) {
@@ -464,7 +479,7 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
           child: Text(
             text,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w500,
               color: selected ? AppColors.bg : AppColors.text,
             ),
@@ -548,24 +563,58 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
             ),
           ),
           const SizedBox(height: 10),
-          const Text('Type',
-              style: TextStyle(fontSize: 13, color: AppColors.muted)),
+          const Text('How often?',
+              style: TextStyle(fontSize: 14, color: AppColors.muted)),
           const SizedBox(height: 6),
           Row(children: [
-            _chip('Count', HabitType.count),
-            _chip('Yes or no', HabitType.yesNo),
-            _chip('Timed', HabitType.timed),
+            for (var i = 0; i < 4; i++)
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _period = i),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _period == i ? AppColors.accent : AppColors.slate,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(Horizon.values[i].label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: _period == i ? AppColors.bg : AppColors.text,
+                        )),
+                  ),
+                ),
+              ),
           ]),
           const SizedBox(height: 10),
-          if (_type == HabitType.count)
-            _stepper('Times a day', _count, 1, 1, 50,
-                (v) => setState(() => _count = v)),
-          if (_type == HabitType.timed)
-            _stepper('Minutes', _minutes, 5, 5, 240,
-                (v) => setState(() => _minutes = v)),
-          if (_type == HabitType.yesNo)
-            const Text('One tap a day, like making the bed.',
-                style: TextStyle(fontSize: 13, color: AppColors.muted)),
+          if (_period == 0) ...[
+            const Text('Type',
+                style: TextStyle(fontSize: 14, color: AppColors.muted)),
+            const SizedBox(height: 6),
+            Row(children: [
+              _chip('Count', HabitType.count),
+              _chip('Yes or no', HabitType.yesNo),
+              _chip('Timed', HabitType.timed),
+            ]),
+            const SizedBox(height: 10),
+            if (_type == HabitType.count)
+              _stepper('Times a day', _count, 1, 1, 50,
+                  (v) => setState(() => _count = v)),
+            if (_type == HabitType.timed)
+              _stepper('Minutes', _minutes, 5, 5, 240,
+                  (v) => setState(() => _minutes = v)),
+            if (_type == HabitType.yesNo)
+              const Text('One tap a day, like calling your parents.',
+                  style: TextStyle(fontSize: 14, color: AppColors.muted)),
+          ] else ...[
+            _stepper('Times ${Horizon.values[_period].perWord}', _times, 1, 1,
+                31, (v) => setState(() => _times = v)),
+            const Text('Each time you do it, tap once. Resets every period.',
+                style: TextStyle(fontSize: 14, color: AppColors.muted)),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,

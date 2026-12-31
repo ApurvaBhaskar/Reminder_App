@@ -88,7 +88,7 @@ class TaskStore extends ChangeNotifier {
   }
 
   void add(String title, String note, DateTime? due, int nagMinutes,
-      int minutes) {
+      int minutes, int horizonIndex) {
     final t = Task(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: title,
@@ -96,6 +96,7 @@ class TaskStore extends ChangeNotifier {
       due: due,
       nagMinutes: nagMinutes,
       minutes: minutes,
+      horizonIndex: horizonIndex,
       slot: _nextSlot++,
     );
     tasks.insert(0, t);
@@ -165,9 +166,8 @@ class TaskStore extends ChangeNotifier {
 class HabitStore extends ChangeNotifier {
   final List<Habit> habits = [];
 
-  String get _today => dayKey(DateTime.now());
-  String get _yesterday =>
-      dayKey(DateTime.now().subtract(const Duration(days: 1)));
+  String _cur(Habit h) => periodKey(h.period, DateTime.now());
+  String _prev(Habit h) => previousPeriodKey(h.period, DateTime.now());
 
   Future<void> load({bool quiet = false}) async {
     final prefs = await SharedPreferences.getInstance();
@@ -189,13 +189,13 @@ class HabitStore extends ChangeNotifier {
     await PinService.refresh();
   }
 
-  /// Each new day starts fresh: progress goes back to zero.
+  /// A new day, week, month or year starts fresh: progress goes back to zero.
   void rollover({bool persist = true}) {
-    final today = _today;
     var changed = false;
     for (final h in habits) {
-      if (h.day != today) {
-        h.day = today;
+      final cur = _cur(h);
+      if (h.day != cur) {
+        h.day = cur;
         h.progress = 0;
         h.timerEnd = null;
         changed = true;
@@ -205,23 +205,26 @@ class HabitStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A streak only shows while it is still alive (done today or yesterday).
+  /// A streak only shows while it is still alive (met this period or last).
   int streakOf(Habit h) {
-    if (h.lastDoneDay == _today || h.lastDoneDay == _yesterday) {
+    if (h.lastDoneDay == _cur(h) || h.lastDoneDay == _prev(h)) {
       return h.streak;
     }
     return 0;
   }
 
-  void add(String title, HabitType type, int target) {
+  void add(String title, HabitType type, int target, int periodIndex) {
+    final daily = periodIndex == 0;
     habits.insert(
       0,
       Habit(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         title: title,
-        type: type,
-        target: type == HabitType.yesNo ? 1 : target,
-        day: _today,
+        // Weekly, monthly and yearly habits count completions (taps).
+        type: daily ? type : HabitType.count,
+        target: (daily && type == HabitType.yesNo) ? 1 : target,
+        periodIndex: periodIndex,
+        day: periodKey(Horizon.values[periodIndex], DateTime.now()),
       ),
     );
     save();
@@ -235,15 +238,16 @@ class HabitStore extends ChangeNotifier {
   }
 
   void _markComplete(Habit h) {
-    if (h.lastDoneDay == _today) return;
-    h.streak = h.lastDoneDay == _yesterday ? h.streak + 1 : 1;
-    h.lastDoneDay = _today;
+    final cur = _cur(h);
+    if (h.lastDoneDay == cur) return;
+    h.streak = h.lastDoneDay == _prev(h) ? h.streak + 1 : 1;
+    h.lastDoneDay = cur;
   }
 
   void _markIncomplete(Habit h) {
-    if (h.lastDoneDay != _today) return;
+    if (h.lastDoneDay != _cur(h)) return;
     h.streak = h.streak > 0 ? h.streak - 1 : 0;
-    h.lastDoneDay = h.streak > 0 ? _yesterday : '';
+    h.lastDoneDay = h.streak > 0 ? _prev(h) : '';
   }
 
   /// +1 for count habits, toggle for yes/no. Returns praise when it completes.
@@ -311,10 +315,38 @@ class HabitStore extends ChangeNotifier {
   }
 }
 
+/// Built-in starting shapes for goals. Saved templates are added to these.
+List<GoalTemplate> builtInTemplates() => [
+      GoalTemplate(
+        name: 'Course: 4 parts of 6',
+        builtIn: true,
+        parts: [for (var i = 1; i <= 4; i++) GoalGroup(title: 'Course $i', total: 6)],
+      ),
+      GoalTemplate(
+        name: 'Exam: chapters + mocks',
+        builtIn: true,
+        parts: [
+          GoalGroup(title: 'Chapters', total: 10),
+          GoalGroup(title: 'Mock tests', total: 3),
+        ],
+      ),
+      GoalTemplate(
+        name: 'Checklist of 3',
+        builtIn: true,
+        parts: [for (var i = 1; i <= 3; i++) GoalGroup(title: 'Item $i', total: 1)],
+      ),
+    ];
+
 class GoalStore extends ChangeNotifier {
   final List<Goal> goals = [];
+  final List<GoalTemplate> savedTemplates = [];
 
-  List<Goal> get open => goals.where((g) => !g.complete).toList();
+  List<GoalTemplate> get templates => [...builtInTemplates(), ...savedTemplates];
+
+  List<Goal> get active => goals.where((g) => !g.archived).toList();
+  List<Goal> get open => active.where((g) => !g.complete).toList();
+  List<Goal> get archivedGoals => goals.where((g) => g.archived).toList();
+  List<Goal> get checkInsDue => active.where((g) => g.checkInDue).toList();
 
   Future<void> load({bool quiet = false}) async {
     final prefs = await SharedPreferences.getInstance();
@@ -326,6 +358,13 @@ class GoalStore extends ChangeNotifier {
         ..clear()
         ..addAll(list.map((e) => Goal.fromJson(e as Map<String, dynamic>)));
     }
+    final rawT = prefs.getString('goalTemplates');
+    if (rawT != null) {
+      final list = jsonDecode(rawT) as List<dynamic>;
+      savedTemplates
+        ..clear()
+        ..addAll(list.map((e) => GoalTemplate.fromJson(e as Map<String, dynamic>)));
+    }
     notifyListeners();
   }
 
@@ -333,20 +372,22 @@ class GoalStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         'goals', jsonEncode(goals.map((g) => g.toJson()).toList()));
+    await prefs.setString('goalTemplates',
+        jsonEncode(savedTemplates.map((t) => t.toJson()).toList()));
     await PinService.refresh();
   }
 
-  void add(String title, int groups, int perGroup, DateTime end) {
-    goals.insert(
-      0,
-      Goal(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: title,
-        groups: groups,
-        perGroup: perGroup,
-        end: end,
-      ),
-    );
+  void add(Goal g) {
+    goals.insert(0, g);
+    save();
+    notifyListeners();
+  }
+
+  void saveTemplate(String name, List<GoalGroup> parts) {
+    savedTemplates.add(GoalTemplate(
+      name: name,
+      parts: [for (final p in parts) GoalGroup(title: p.title, total: p.total)],
+    ));
     save();
     notifyListeners();
   }
@@ -357,22 +398,111 @@ class GoalStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Ticks off one step or module. Returns a praise line.
-  String addStep(Goal g) {
-    if (g.complete) return Praise.next();
-    g.done += 1;
+  void archive(Goal g) {
+    g.archived = true;
     save();
     notifyListeners();
-    if (g.complete) return 'Goal complete! ${Praise.next()}';
-    if (g.groups > 1 && g.done % g.perGroup == 0) {
-      return 'Course ${g.done ~/ g.perGroup} complete! ${Praise.next()}';
+  }
+
+  void restore(Goal g) {
+    g.archived = false;
+    save();
+    notifyListeners();
+  }
+
+  /// Gives a goal that slipped more time instead of leaving it red forever.
+  void extend(Goal g, int days) {
+    final base = g.end ?? DateTime.now();
+    final from = base.isBefore(DateTime.now()) ? DateTime.now() : base;
+    g.end = DateTime(from.year, from.month, from.day, 23, 59)
+        .add(Duration(days: days));
+    save();
+    notifyListeners();
+  }
+
+  /// Checks for 25, 50, 75 and 100 percent. Returns a message when a new one
+  /// is reached.
+  String? _milestone(Goal g) {
+    final f = g.fraction;
+    var level = 0;
+    if (f >= 1) {
+      level = 4;
+    } else if (f >= 0.75) {
+      level = 3;
+    } else if (f >= 0.5) {
+      level = 2;
+    } else if (f >= 0.25) {
+      level = 1;
     }
+    if (level > g.milestones) {
+      g.milestones = level;
+      return level == 4
+          ? 'Goal complete! 🎉'
+          : '${level * 25}% milestone reached! 🏅';
+    }
+    return null;
+  }
+
+  /// Ticks off one step (in the given part, or the next open one).
+  String addStep(Goal g, {int? groupIndex}) {
+    if (g.isNumber || g.complete) return Praise.next();
+    GoalGroup? target;
+    var index = -1;
+    if (groupIndex != null && groupIndex >= 0 && groupIndex < g.groups.length) {
+      target = g.groups[groupIndex];
+      index = groupIndex;
+    } else {
+      for (var i = 0; i < g.groups.length; i++) {
+        if (!g.groups[i].complete) {
+          target = g.groups[i];
+          index = i;
+          break;
+        }
+      }
+    }
+    if (target == null || target.complete) return Praise.next();
+    target.done += 1;
+    g.lastGroup = index;
+    final milestone = _milestone(g);
+    final partDone = target.complete && g.groups.length > 1;
+    save();
+    notifyListeners();
+    if (milestone != null) return milestone;
+    if (partDone) return '${target.title} complete! ${Praise.next()}';
     return Praise.next();
   }
 
   void undoStep(Goal g) {
-    if (g.done <= 0) return;
-    g.done -= 1;
+    if (g.isNumber) return;
+    var index = g.lastGroup;
+    if (index < 0 || index >= g.groups.length || g.groups[index].done <= 0) {
+      index = -1;
+      for (var i = g.groups.length - 1; i >= 0; i--) {
+        if (g.groups[i].done > 0) {
+          index = i;
+          break;
+        }
+      }
+    }
+    if (index < 0) return;
+    g.groups[index].done -= 1;
+    g.lastGroup = index;
+    save();
+    notifyListeners();
+  }
+
+  /// Number goals: a fresh value. Counts as this week's check-in.
+  String updateNumber(Goal g, double value) {
+    g.numCurrent = value;
+    g.numUpdated = DateTime.now();
+    final milestone = _milestone(g);
+    save();
+    notifyListeners();
+    return milestone ?? 'Updated. ${Praise.next()}';
+  }
+
+  void logStudy(Goal g, int minutes) {
+    g.studyMinutes += minutes;
     save();
     notifyListeners();
   }

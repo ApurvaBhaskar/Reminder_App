@@ -123,23 +123,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (ctx) {
         if (addingGoal) {
           return AddGoalSheet(
-            onSave: (title, groups, perGroup, end) {
-              goals.add(title, groups, perGroup, end);
+            templates: goals.templates,
+            onSave: (goal, saveAsTemplate) {
+              goals.add(goal);
+              if (saveAsTemplate) {
+                goals.saveTemplate(goal.title, goal.groups);
+              }
               Navigator.of(ctx).pop();
             },
           );
         }
         if (addingHabit) {
           return AddHabitSheet(
-            onSave: (title, type, target) {
-              habits.add(title, type, target);
+            onSave: (title, type, target, period) {
+              habits.add(title, type, target, period);
               Navigator.of(ctx).pop();
             },
           );
         }
         return AddTaskSheet(
-          onSave: (title, note, due, nag, minutes) {
-            tasks.add(title, note, due, nag, minutes);
+          onSave: (title, note, due, nag, minutes, horizon) {
+            tasks.add(title, note, due, nag, minutes, horizon);
             Navigator.of(ctx).pop();
           },
         );
@@ -147,7 +151,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _nav(int i, String emoji, String label) {
+  Widget _nav(int i, IconData filled, IconData outlined, String label) {
     final selected = tab == i;
     return Expanded(
       child: InkWell(
@@ -155,12 +159,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 18)),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+              decoration: BoxDecoration(
+                color: selected
+                    ? const Color.fromRGBO(62, 207, 142, 0.18)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                selected ? filled : outlined,
+                size: 24,
+                color: selected ? AppColors.accent : AppColors.muted,
+              ),
+            ),
             const SizedBox(height: 2),
             Text(
               label,
               style: TextStyle(
                 fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 color: selected ? AppColors.accent : AppColors.muted,
               ),
             ),
@@ -177,7 +196,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: IndexedStack(
           index: tab,
           children: [
-            TodoPage(store: tasks),
+            TodoPage(
+              store: tasks,
+              goals: goals,
+              onOpenGoals: () => setState(() => tab = 2),
+            ),
             HabitPage(store: habits),
             GoalPage(store: goals),
             const SetupPage(),
@@ -196,15 +219,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         color: AppColors.surface,
         shape: const CircularNotchedRectangle(),
         notchMargin: 6,
-        height: 64,
+        height: 70,
         padding: EdgeInsets.zero,
         child: Row(
           children: [
-            _nav(0, '✅', 'To do'),
-            _nav(1, '🔁', 'Habit'),
+            _nav(0, Icons.check_circle, Icons.check_circle_outline, 'To do'),
+            _nav(1, Icons.repeat_on, Icons.repeat, 'Habit'),
             const SizedBox(width: 64),
-            _nav(2, '🎯', 'Goal'),
-            _nav(3, '⚙️', 'Settings'),
+            _nav(2, Icons.flag, Icons.flag_outlined, 'Goal'),
+            _nav(3, Icons.settings, Icons.settings_outlined, 'Settings'),
           ],
         ),
       ),

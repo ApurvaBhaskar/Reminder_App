@@ -100,3 +100,102 @@ void showPraise(BuildContext context, String msg) {
     ),
   );
 }
+
+
+// ---------------------------------------------------------------------------
+// Shared pieces
+// ---------------------------------------------------------------------------
+
+/// Pale green to deep green: each step you fill is a darker shade.
+Color shadeGreen(int index, int count) {
+  const light = Color(0xFFB8F0D4);
+  const dark = Color(0xFF2FA06E);
+  if (count <= 1) return dark;
+  return Color.lerp(light, dark, index / (count - 1))!;
+}
+
+/// Small icon + title + subtitle used at the top of each tab.
+class PageHeader extends StatelessWidget {
+  const PageHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.color = AppColors.accent,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color.fromRGBO(255, 255, 255, 0.08),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: color, size: 24),
+          ),
+          const SizedBox(height: 8),
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.text)),
+          const SizedBox(height: 2),
+          Text(subtitle,
+              style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+/// All / Daily / Weekly / Monthly / Yearly filter row.
+class HorizonChips extends StatelessWidget {
+  const HorizonChips({super.key, required this.selected, required this.onChanged});
+
+  final int? selected; // null means All
+  final void Function(int?) onChanged;
+
+  Widget _chip(String text, bool on, VoidCallback tap) {
+    return GestureDetector(
+      onTap: tap,
+      child: Container(
+        margin: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: on ? AppColors.text : AppColors.slate,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: on ? AppColors.bg : AppColors.text)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const names = ['Daily', 'Weekly', 'Monthly', 'Yearly'];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _chip('All', selected == null, () => onChanged(null)),
+          for (var i = 0; i < names.length; i++)
+            _chip(names[i], selected == i, () => onChanged(i)),
+        ],
+      ),
+    );
+  }
+}

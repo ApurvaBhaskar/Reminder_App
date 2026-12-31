@@ -50,6 +50,7 @@ class SetupPage extends StatefulWidget {
 class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
   Map<String, String> _status = {};
   bool _pinOn = true;
+  String _pinLog = '';
 
   @override
   void initState() {
@@ -76,6 +77,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
     setState(() {
       _status = s;
       _pinOn = prefs.getBool('pinOn') ?? true;
+      _pinLog = prefs.getString('pinLog') ?? '';
     });
   }
 
@@ -97,7 +99,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
-                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                style: const TextStyle(fontSize: 13, color: AppColors.muted)),
             const SizedBox(height: 8),
             ...children,
           ],
@@ -126,14 +128,24 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
 
   Widget _line(String text, {Color color = AppColors.text}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: TextStyle(fontSize: 14, color: color)),
+        child: Text(text, style: TextStyle(fontSize: 15, color: color)),
       );
+
+  String _pinLogText() {
+    if (_pinLog.isEmpty) return 'none yet';
+    final parts = _pinLog.split('|');
+    final when = DateTime.tryParse(parts.first);
+    final what = parts.length > 1 ? parts.sublist(1).join('|') : '';
+    if (when == null) return what;
+    return '${fmtTime(when)} · $what';
+  }
 
   Widget _statusLine(String key, String value) {
     final bad = value == 'BLOCKED' ||
         value == 'FAILED' ||
         value == 'not allowed' ||
-        value.startsWith('failed');
+        value.startsWith('failed') ||
+        value.contains('failed:');
     return _line('$key: $value', color: bad ? AppColors.red : AppColors.text);
   }
 
@@ -142,18 +154,17 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 90),
       children: [
-        const Text('Settings',
-            style: TextStyle(fontSize: 13, color: AppColors.muted)),
-        const SizedBox(height: 2),
-        const Text('Reminder setup',
-            style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w500,
-                color: AppColors.text)),
+        const PageHeader(
+          icon: Icons.settings,
+          title: 'Settings',
+          subtitle: 'Reminder setup',
+          color: Color(0xFFB8BDC9),
+        ),
         const SizedBox(height: 12),
         _card('WHAT THE APP SEES RIGHT NOW', [
           if (_status.isEmpty) _line('Checking...'),
           for (final e in _status.entries) _statusLine(e.key, e.value),
+          _statusLine('Last pinned button', _pinLogText()),
           const SizedBox(height: 4),
           _button('Refresh', _load, primary: false),
         ]),
@@ -177,7 +188,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
             children: [
               const Expanded(
                 child: Text('Show the pinned card',
-                    style: TextStyle(fontSize: 14, color: AppColors.text)),
+                    style: TextStyle(fontSize: 15, color: AppColors.text)),
               ),
               Switch(
                 value: _pinOn,

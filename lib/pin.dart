@@ -1,3 +1,5 @@
+import 'dart:ui' show DartPluginRegistrant;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -12,6 +14,7 @@ import 'theme.dart';
 /// the app is closed. It must be a top-level function.
 @pragma('vm:entry-point')
 void pinBackgroundHandler(NotificationResponse response) {
+  DartPluginRegistrant.ensureInitialized();
   PinService.handleAction(response.actionId);
 }
 
@@ -134,9 +137,12 @@ class PinService {
         color = const Color(0xFF3A6FB8);
         title = '🔁 ${h.title}';
         if (h.type == HabitType.count) {
-          meta = '${h.progress} of ${h.target} today';
+          final daily = h.period == Horizon.daily;
+          meta = daily
+              ? '${h.progress} of ${h.target} today'
+              : '${h.progress} of ${h.target} this ${h.period.unitWord}';
           actions
-            ..add(const AndroidNotificationAction('done', '+1',
+            ..add(AndroidNotificationAction('done', daily ? '+1' : 'Did it',
                 cancelNotification: false))
             ..add(next)
             ..add(open);
@@ -160,12 +166,19 @@ class PinService {
         typeLabel = 'Goal';
         color = const Color(0xFFB07A22);
         title = '🎯 ${g.title}';
-        meta = '${g.done} of ${g.total} · ${g.paceText}\n${g.nextLabel}';
-        actions
-          ..add(AndroidNotificationAction('done', '+1 ${g.unit}',
-              cancelNotification: false))
-          ..add(next)
-          ..add(open);
+        if (g.isNumber) {
+          meta = '${g.valueText} · ${g.paceText}\n${g.nextLabel}';
+          actions
+            ..add(next)
+            ..add(open);
+        } else {
+          meta = '${g.done} of ${g.total} · ${g.paceText}\n${g.nextLabel}';
+          actions
+            ..add(const AndroidNotificationAction('done', '+1 step',
+                cancelNotification: false))
+            ..add(next)
+            ..add(open);
+        }
         break;
     }
 
@@ -190,9 +203,28 @@ class PinService {
     return DateTime(d.year, d.month, d.day, due?.hour ?? 9, due?.minute ?? 0);
   }
 
+  /// Remembers what the last button tap did, so Settings can show it.
+  static Future<void> _log(String msg) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          'pinLog', '${DateTime.now().toIso8601String()}|$msg');
+    } catch (_) {}
+  }
+
   /// A button on the pinned card was tapped.
   static Future<void> handleAction(String? action) async {
     if (action == null || action.isEmpty || action == 'open') return;
+    try {
+      await _handle(action);
+      await _log("'$action' worked");
+    } catch (e) {
+      await _log("'$action' failed: $e");
+    }
+  }
+
+  static Future<void> _handle(String action) async {
+    await _log("'$action' tapped");
     await Notifier.ensureInit();
 
     final prefs = await SharedPreferences.getInstance();

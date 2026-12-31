@@ -1,10 +1,12 @@
-# Reminders app (stage 4)
+# Reminders app (stage 5)
 
-Stage 4: Goals tab (courses, modules, pace, badges), the pinned notification
-card with Done / Next / Tomorrow buttons across To do, Habit and Goal, and the
-larger text from the earlier text fix.
+Stage 5: open-ended goals (steps in parts of different sizes, or a tracked
+number with a weekly check-in), milestones, pace warnings, finish-by pacing,
+study time, goal templates, horizons (daily to yearly) for to do, habits and
+goals, repeat rules for habits, gradual green shading, larger text, tab icons,
+and the pinned-card button fix with a log in Settings.
 
-The home-screen widget comes next.
+The custom notification look and the home-screen widget come next.
 
 ## Build the APK
 1. Upload everything in this folder to your GitHub repository (main branch),
