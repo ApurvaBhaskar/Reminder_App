@@ -21,6 +21,14 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Accept Android licenses
+        run: |
+          yes | flutter doctor --android-licenses || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Show Flutter and Android setup (for troubleshooting)
+        run: flutter doctor -v || true
+
       - name: Create Android project files
         run: |
           flutter create --platforms=android --org com.reminder --project-name reminder_app .

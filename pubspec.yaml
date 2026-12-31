@@ -1,7 +1,7 @@
 name: reminder_app
 description: Tasks, habits and goals with reminders and small-win praise.
 publish_to: 'none'
-version: 0.4.0+7
+version: 0.4.1+8
 
 environment:
   sdk: '>=3.3.0 <5.0.0'
