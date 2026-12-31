@@ -64,7 +64,6 @@ class Notifier {
         onDidReceiveNotificationResponse: (NotificationResponse r) {
           PinService.handleAction(r.actionId);
         },
-        onDidReceiveBackgroundNotificationResponse: pinBackgroundHandler,
       );
       await _android?.createNotificationChannel(
         const AndroidNotificationChannel(
@@ -99,6 +98,7 @@ class Notifier {
     required String subText,
     required Color color,
     required List<AndroidNotificationAction> actions,
+    String? imagePath,
   }) async {
     await ensureInit();
     try {
@@ -122,13 +122,34 @@ class Notifier {
             subText: subText,
             color: color,
             actions: actions,
-            styleInformation: BigTextStyleInformation(body),
+            styleInformation: imagePath != null
+                ? BigPictureStyleInformation(
+                    FilePathAndroidBitmap(imagePath),
+                    hideExpandedLargeIcon: true,
+                    contentTitle: title,
+                    summaryText: body.split('\n').first,
+                  )
+                : BigTextStyleInformation(body),
           ),
         ),
       );
     } catch (e) {
       lastError = 'Pinned card failed: $e';
     }
+  }
+
+  /// If a pinned-card button started the app, which button it was.
+  static Future<String?> launchAction() async {
+    await ensureInit();
+    try {
+      final d = await _plugin.getNotificationAppLaunchDetails();
+      if (d != null && d.didNotificationLaunchApp) {
+        return d.notificationResponse?.actionId;
+      }
+    } catch (e) {
+      lastError = 'Launch check failed: $e';
+    }
+    return null;
   }
 
   static Future<void> cancelPinned() async {

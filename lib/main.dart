@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:home_widget/home_widget.dart';
 
 import 'notifier.dart';
 import 'pages_goal.dart';
@@ -50,6 +52,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final GoalStore goals = GoalStore();
   int tab = 0;
 
+  /// When the app last came back from the background. A card button handled
+  /// soon after that brought it forward, so it steps back out afterwards.
+  DateTime? _cameBackAt;
+  AppLifecycleState? _lastState;
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +65,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     habits.addListener(_refresh);
     goals.addListener(_refresh);
     PinService.changed.addListener(_reloadFromDisk);
+    PinService.actionDone.addListener(_onAction);
+    HomeWidget.widgetClicked.listen((uri) {
+      PinService.handleAction(uri?.host);
+    });
     _startUp();
     // Ask once the first screen is visible, so Android can show the prompt.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -67,10 +78,39 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _startUp() async {
+    await PinService.log('app started');
     await tasks.load();
     await habits.load();
     await goals.load();
+
+    // Did a card button (notification or widget) start the app?
+    String? launch = await Notifier.launchAction();
+    if (launch == null) {
+      final uri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+      launch = uri?.host;
+    }
+    if (launch != null && launch.isNotEmpty) {
+      _cameBackAt = DateTime.now();
+      await PinService.handleAction(launch);
+      // _onAction decides whether to step back out.
+      return;
+    }
     await PinService.refresh();
+  }
+
+  /// A card button was handled: reload, and step back out if it came from
+  /// outside the app.
+  Future<void> _onAction() async {
+    await _reloadFromDisk();
+    final action = PinService.actionDone.value.split('@').first;
+    final came = _cameBackAt;
+    _cameBackAt = null;
+    final recent =
+        came != null && DateTime.now().difference(came).inSeconds < 10;
+    if (recent && action != 'open') {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      SystemNavigator.pop();
+    }
   }
 
   /// A button on the pinned card changed data while the app was closed or
@@ -84,8 +124,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (_lastState == AppLifecycleState.paused ||
+          _lastState == AppLifecycleState.hidden) {
+        _cameBackAt = DateTime.now();
+      }
       _resume();
     }
+    _lastState = state;
   }
 
   Future<void> _resume() async {
@@ -105,6 +150,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     habits.removeListener(_refresh);
     goals.removeListener(_refresh);
     PinService.changed.removeListener(_reloadFromDisk);
+    PinService.actionDone.removeListener(_onAction);
     super.dispose();
   }
 
