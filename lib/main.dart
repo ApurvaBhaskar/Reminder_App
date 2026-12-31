@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'notifier.dart';
+import 'pages_goal.dart';
 import 'pages_habit.dart';
 import 'pages_setup.dart';
 import 'pages_todo.dart';
+import 'pin.dart';
 import 'stores.dart';
 import 'theme.dart';
 
@@ -45,6 +47,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final TaskStore tasks = TaskStore();
   final HabitStore habits = HabitStore();
+  final GoalStore goals = GoalStore();
   int tab = 0;
 
   @override
@@ -53,8 +56,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     tasks.addListener(_refresh);
     habits.addListener(_refresh);
-    tasks.load();
-    habits.load();
+    goals.addListener(_refresh);
+    PinService.changed.addListener(_reloadFromDisk);
+    _startUp();
     // Ask once the first screen is visible, so Android can show the prompt.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await Future<void>.delayed(const Duration(milliseconds: 800));
@@ -62,13 +66,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _startUp() async {
+    await tasks.load();
+    await habits.load();
+    await goals.load();
+    await PinService.refresh();
+  }
+
+  /// A button on the pinned card changed data while the app was closed or
+  /// in the background, so read everything again.
+  Future<void> _reloadFromDisk() async {
+    await tasks.load(quiet: true);
+    await habits.load(quiet: true);
+    await goals.load(quiet: true);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      tasks.rescheduleAll();
-      habits.rollover();
-      setState(() {});
+      _resume();
     }
+  }
+
+  Future<void> _resume() async {
+    await _reloadFromDisk();
+    await tasks.rescheduleAll();
+    habits.rollover();
+    await PinService.refresh();
+    if (mounted) setState(() {});
   }
 
   void _refresh() => setState(() {});
@@ -78,13 +103,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     tasks.removeListener(_refresh);
     habits.removeListener(_refresh);
+    goals.removeListener(_refresh);
+    PinService.changed.removeListener(_reloadFromDisk);
     super.dispose();
   }
 
   void _openAdd() {
-    // Habit tab adds a habit; every other tab adds a task for now.
+    // The plus button adds what the current tab holds. Settings adds a task.
     final addingHabit = tab == 1;
-    if (!addingHabit) setState(() => tab = 0);
+    final addingGoal = tab == 2;
+    if (tab == 3) setState(() => tab = 0);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -93,6 +121,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
+        if (addingGoal) {
+          return AddGoalSheet(
+            onSave: (title, groups, perGroup, end) {
+              goals.add(title, groups, perGroup, end);
+              Navigator.of(ctx).pop();
+            },
+          );
+        }
         if (addingHabit) {
           return AddHabitSheet(
             onSave: (title, type, target) {
@@ -124,7 +160,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             Text(
               label,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 12,
                 color: selected ? AppColors.accent : AppColors.muted,
               ),
             ),
@@ -143,8 +179,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           children: [
             TodoPage(store: tasks),
             HabitPage(store: habits),
-            const ComingSoon(
-                emoji: '🎯', title: 'Goals', line: 'Coming in a later stage.'),
+            GoalPage(store: goals),
             const SetupPage(),
           ],
         ),

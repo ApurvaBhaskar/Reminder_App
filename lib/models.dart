@@ -139,3 +139,80 @@ class Habit {
         timerEnd: DateTime.tryParse((j['timerEnd'] as String?) ?? ''),
       );
 }
+
+/// A goal with a target date, made of steps such as course modules.
+/// 4 courses x 6 modules each = groups 4, perGroup 6, total 24.
+class Goal {
+  Goal({
+    required this.id,
+    required this.title,
+    this.groups = 1,
+    this.perGroup = 1,
+    this.done = 0,
+    DateTime? start,
+    required this.end,
+  }) : start = start ?? DateTime.now();
+
+  final String id;
+  String title;
+  int groups;
+  int perGroup;
+  int done;
+  final DateTime start;
+  DateTime end;
+
+  int get total => groups * perGroup;
+  bool get complete => done >= total;
+  int get coursesDone => groups > 1 ? done ~/ perGroup : 0;
+  String get unit => groups > 1 ? 'module' : 'step';
+
+  /// Steps needed per week to finish by the end date.
+  int get perWeek {
+    final days = end.difference(start).inDays;
+    final weeks = days <= 7 ? 1.0 : days / 7;
+    return (total / weeks).ceil();
+  }
+
+  String get nextLabel {
+    if (complete) return 'All done';
+    if (groups > 1) {
+      return 'Next: Course ${done ~/ perGroup + 1} · Module ${done % perGroup + 1}';
+    }
+    return 'Next: step ${done + 1}';
+  }
+
+  /// Plain-words pace against a straight line from start to end.
+  String get paceText {
+    if (complete) return 'Complete';
+    final now = DateTime.now();
+    if (now.isAfter(end)) return '${total - done} left, past the date';
+    final span = end.difference(start).inMinutes;
+    final spent = now.difference(start).inMinutes;
+    final frac = span <= 0 ? 1.0 : (spent / span).clamp(0.0, 1.0);
+    final diff = done - total * frac;
+    if (diff >= 1) return 'Ahead of pace';
+    if (diff > -1) return 'On track';
+    return 'Behind by ${(-diff).ceil()}';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'groups': groups,
+        'perGroup': perGroup,
+        'done': done,
+        'start': start.toIso8601String(),
+        'end': end.toIso8601String(),
+      };
+
+  factory Goal.fromJson(Map<String, dynamic> j) => Goal(
+        id: j['id'] as String,
+        title: j['title'] as String,
+        groups: (j['groups'] as int?) ?? 1,
+        perGroup: (j['perGroup'] as int?) ?? 1,
+        done: (j['done'] as int?) ?? 0,
+        start: DateTime.tryParse((j['start'] as String?) ?? ''),
+        end: DateTime.tryParse((j['end'] as String?) ?? '') ??
+            DateTime.now().add(const Duration(days: 30)),
+      );
+}

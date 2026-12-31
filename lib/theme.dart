@@ -14,6 +14,8 @@ class AppColors {
   static const taskGreen = Color(0xFF247A58);
   static const blue = Color(0xFF3A6FB8);
   static const purple = Color(0xFF6A5AD0);
+  static const amber = Color(0xFFB07A22);
+  static const cream = Color(0xFFFBF6EC);
   static const red = Color(0xFFB5403F);
   static const white = Color(0xFFF4F4F6);
   static const shade = Color.fromRGBO(15, 17, 21, 0.25);

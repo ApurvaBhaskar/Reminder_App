@@ -51,12 +51,12 @@ class _TodoPageState extends State<TodoPage> {
             children: [
               const Expanded(
                 child: Text('Showing quick ones (up to 10 min)',
-                    style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                    style: TextStyle(fontSize: 13, color: AppColors.muted)),
               ),
               GestureDetector(
                 onTap: () => setState(() => quickOnly = false),
                 child: const Text('Show all',
-                    style: TextStyle(fontSize: 12, color: AppColors.accent)),
+                    style: TextStyle(fontSize: 13, color: AppColors.accent)),
               ),
             ],
           ),
@@ -104,7 +104,7 @@ class _SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(2, 10, 0, 6),
       child: Text(text,
           style: const TextStyle(
-              fontSize: 11, letterSpacing: 0.6, color: AppColors.muted)),
+              fontSize: 12, letterSpacing: 0.6, color: AppColors.muted)),
     );
   }
 }
@@ -129,7 +129,7 @@ class DateHeader extends StatelessWidget {
           children: [
             Text(label,
                 style: const TextStyle(
-                    fontSize: 10, letterSpacing: 0.5, color: AppColors.muted)),
+                    fontSize: 12, letterSpacing: 0.5, color: AppColors.muted)),
             const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(3),
@@ -142,7 +142,7 @@ class DateHeader extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text('$pct% done',
-                style: const TextStyle(fontSize: 11, color: AppColors.text)),
+                style: const TextStyle(fontSize: 12, color: AppColors.text)),
           ],
         ),
       ),
@@ -159,7 +159,7 @@ class DateHeader extends StatelessWidget {
     return Column(
       children: [
         Text(weekdays[now.weekday - 1],
-            style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+            style: const TextStyle(fontSize: 14, color: AppColors.muted)),
         const SizedBox(height: 2),
         Text('${now.day} ${monthsFull[now.month - 1]}',
             style: const TextStyle(
@@ -169,7 +169,7 @@ class DateHeader extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           'Day ${now.weekday} of 7 · Day ${now.day} of $daysInMonth',
-          style: const TextStyle(fontSize: 11, color: AppColors.muted),
+          style: const TextStyle(fontSize: 12, color: AppColors.muted),
         ),
         const SizedBox(height: 10),
         Row(
@@ -203,7 +203,7 @@ class WinsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text("Today's wins",
-              style: TextStyle(fontSize: 12, color: AppColors.white)),
+              style: TextStyle(fontSize: 13, color: AppColors.white)),
           const SizedBox(height: 2),
           Text(
             '$done of $total',
@@ -224,7 +224,7 @@ class WinsCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text('Small wins count. Every one.',
-              style: TextStyle(fontSize: 12, color: AppColors.white)),
+              style: TextStyle(fontSize: 13, color: AppColors.white)),
         ],
       ),
     );
@@ -281,7 +281,7 @@ class WelcomeBackCard extends StatelessWidget {
             child: Text(
               text,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: primary ? AppColors.bg : AppColors.text,
               ),
@@ -312,11 +312,11 @@ class WelcomeBackCard extends StatelessWidget {
                   color: AppColors.text)),
           const SizedBox(height: 2),
           Text(sinceText,
-              style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              style: const TextStyle(fontSize: 13, color: AppColors.muted)),
           if (quick.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('Some of these take 5 to 10 minutes. A quick way back in:',
-                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                style: TextStyle(fontSize: 13, color: AppColors.muted)),
             const SizedBox(height: 8),
             for (final t in quick)
               Container(
@@ -330,7 +330,7 @@ class WelcomeBackCard extends StatelessWidget {
                 ),
                 child: Text('💡 ${t.title} · ${t.minutes} min',
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.text)),
+                        fontSize: 13, color: AppColors.text)),
               ),
           ],
           const SizedBox(height: 8),
@@ -452,7 +452,7 @@ class _TaskCardState extends State<TaskCard> {
           ),
           child: Text(text,
               style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: AppColors.text)),
         ),
@@ -469,10 +469,10 @@ class _TaskCardState extends State<TaskCard> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         child: Row(
           children: [
-            Text(text, style: TextStyle(fontSize: 13, color: color)),
+            Text(text, style: TextStyle(fontSize: 14, color: color)),
             const SizedBox(width: 6),
             Text(sub,
-                style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
           ],
         ),
       ),
@@ -514,7 +514,7 @@ class _TaskCardState extends State<TaskCard> {
                       child: Text(
                         _label(),
                         style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: FontWeight.w500,
                             color: AppColors.white),
                       ),
@@ -529,7 +529,7 @@ class _TaskCardState extends State<TaskCard> {
                         ),
                         child: Text(chip,
                             style: const TextStyle(
-                                fontSize: 10, color: AppColors.white)),
+                                fontSize: 12, color: AppColors.white)),
                       ),
                   ],
                 ),
@@ -547,13 +547,13 @@ class _TaskCardState extends State<TaskCard> {
                   const SizedBox(height: 4),
                   Text(dueLine,
                       style: const TextStyle(
-                          fontSize: 11, color: AppColors.white)),
+                          fontSize: 12, color: AppColors.white)),
                 ],
                 if (t.note.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(t.note,
                       style: const TextStyle(
-                          fontSize: 12, color: AppColors.white)),
+                          fontSize: 13, color: AppColors.white)),
                 ],
                 const SizedBox(height: 10),
                 if (t.done)
@@ -709,7 +709,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
           child: Text(
             text,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: FontWeight.w500,
               color: selected ? AppColors.bg : AppColors.text,
             ),
@@ -762,7 +762,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
           ),
           const SizedBox(height: 10),
           const Text('How long will it take?',
-              style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              style: TextStyle(fontSize: 13, color: AppColors.muted)),
           const SizedBox(height: 6),
           Row(children: [
             _chip('5-10 min', _minutes == 10,
@@ -799,7 +799,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                       onTap: () => setState(() => _due = null),
                       child: const Text('Clear',
                           style:
-                              TextStyle(fontSize: 12, color: AppColors.muted)),
+                              TextStyle(fontSize: 13, color: AppColors.muted)),
                     ),
                 ],
               ),
@@ -808,7 +808,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
           if (due != null) ...[
             const SizedBox(height: 10),
             const Text('Nag me every',
-                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                style: TextStyle(fontSize: 13, color: AppColors.muted)),
             const SizedBox(height: 6),
             Row(children: [
               _chip('15 min', _nag == 15, () => setState(() => _nag = 15)),
@@ -818,7 +818,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             const SizedBox(height: 4),
             const Text(
               'Reminders start at the deadline and repeat until you tap Done.',
-              style: TextStyle(fontSize: 11, color: AppColors.muted),
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
             ),
           ],
           const SizedBox(height: 12),

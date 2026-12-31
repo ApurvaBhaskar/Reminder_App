@@ -1,15 +1,18 @@
 import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'models.dart';
+import 'pin.dart';
 
 /// How many nags are scheduled ahead per task. The list is refilled every time
 /// the app opens, and after a phone restart.
 const int kMaxNags = 48;
 const int kTestId = 2000000000;
 const int kTestNowId = 2000000001;
+const int kPinId = 2000000002;
 
 const List<String> kNudges = [
   "You can do this. Start with the smallest bit.",
@@ -35,6 +38,7 @@ class Notifier {
       FlutterLocalNotificationsPlugin();
   static bool _ready = false;
   static const String _channelId = 'nags';
+  static const String _pinChannelId = 'pinned';
   static const String _pkg = 'com.reminder.reminder_app';
 
   /// Last problem seen, shown on the Settings tab so nothing fails silently.
@@ -44,13 +48,24 @@ class Notifier {
       _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
 
-  static Future<void> init() async {
+  static Future<void> init() => ensureInit();
+
+  /// Safe to call more than once. Also used inside the background handler,
+  /// which runs in its own isolate when a pinned-card button is tapped.
+  static Future<void> ensureInit() async {
+    if (_ready) return;
     try {
       tzdata.initializeTimeZones();
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       );
-      await _plugin.initialize(settings);
+      await _plugin.initialize(
+        settings,
+        onDidReceiveNotificationResponse: (NotificationResponse r) {
+          PinService.handleAction(r.actionId);
+        },
+        onDidReceiveBackgroundNotificationResponse: pinBackgroundHandler,
+      );
       await _android?.createNotificationChannel(
         const AndroidNotificationChannel(
           _channelId,
@@ -61,10 +76,64 @@ class Notifier {
           enableVibration: true,
         ),
       );
+      await _android?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _pinChannelId,
+          'Pinned reminder',
+          description: 'One pinned card with your current task',
+          importance: Importance.defaultImportance,
+          playSound: false,
+          enableVibration: false,
+        ),
+      );
       _ready = true;
     } catch (e) {
       lastError = 'Setup failed: $e';
     }
+  }
+
+  /// The pinned card: stays in the shade, with buttons that change per item.
+  static Future<void> showPinned({
+    required String title,
+    required String body,
+    required String subText,
+    required Color color,
+    required List<AndroidNotificationAction> actions,
+  }) async {
+    await ensureInit();
+    try {
+      await _plugin.show(
+        kPinId,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _pinChannelId,
+            'Pinned reminder',
+            channelDescription: 'One pinned card with your current task',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+            ongoing: true,
+            autoCancel: false,
+            onlyAlertOnce: true,
+            playSound: false,
+            enableVibration: false,
+            showWhen: false,
+            subText: subText,
+            color: color,
+            actions: actions,
+            styleInformation: BigTextStyleInformation(body),
+          ),
+        ),
+      );
+    } catch (e) {
+      lastError = 'Pinned card failed: $e';
+    }
+  }
+
+  static Future<void> cancelPinned() async {
+    await ensureInit();
+    await _plugin.cancel(kPinId);
   }
 
   /// Asks for the notification permission and, if needed, exact alarms.

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'notifier.dart';
+import 'pin.dart';
 import 'theme.dart';
 
 class ComingSoon extends StatelessWidget {
@@ -46,6 +49,7 @@ class SetupPage extends StatefulWidget {
 
 class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
   Map<String, String> _status = {};
+  bool _pinOn = true;
 
   @override
   void initState() {
@@ -67,8 +71,12 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
 
   Future<void> _load() async {
     final s = await Notifier.status();
+    final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() => _status = s);
+    setState(() {
+      _status = s;
+      _pinOn = prefs.getBool('pinOn') ?? true;
+    });
   }
 
   void _toast(String msg) {
@@ -89,7 +97,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
-                style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
             const SizedBox(height: 8),
             ...children,
           ],
@@ -118,7 +126,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
 
   Widget _line(String text, {Color color = AppColors.text}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text, style: TextStyle(fontSize: 13, color: color)),
+        child: Text(text, style: TextStyle(fontSize: 14, color: color)),
       );
 
   Widget _statusLine(String key, String value) {
@@ -135,7 +143,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 90),
       children: [
         const Text('Settings',
-            style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            style: TextStyle(fontSize: 13, color: AppColors.muted)),
         const SizedBox(height: 2),
         const Text('Reminder setup',
             style: TextStyle(
@@ -162,6 +170,31 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
           }),
           _button('4. Open app info (battery)', () async {
             await Notifier.openAppDetails();
+          }),
+        ]),
+        _card('PINNED CARD IN YOUR NOTIFICATION SHADE', [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Show the pinned card',
+                    style: TextStyle(fontSize: 14, color: AppColors.text)),
+              ),
+              Switch(
+                value: _pinOn,
+                activeColor: AppColors.accent,
+                onChanged: (v) async {
+                  setState(() => _pinOn = v);
+                  await PinService.setOn(v);
+                },
+              ),
+            ],
+          ),
+          _line('Buttons: Done, Next and a third that changes with the item.'),
+          _line('Android lets you swipe it away. Tap the button below, or '
+              'open the app, to bring it back.'),
+          _button('Show the pinned card now', () async {
+            await PinService.refresh();
+            _toast('Pull down your notification shade.');
           }),
         ]),
         _card('TESTS', [

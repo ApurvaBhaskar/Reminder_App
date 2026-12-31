@@ -1,14 +1,14 @@
-# Reminders app (stage 3)
+# Reminders app (stage 4)
 
-Stage 3: centered date header with week and month progress, a gentle
-welcome-back card, escalating red for overdue tasks, the Move menu (Tomorrow,
-Weekend, Drop), and the Habit tab (count, yes or no, timed).
+Stage 4: Goals tab (courses, modules, pace, badges), the pinned notification
+card with Done / Next / Tomorrow buttons across To do, Habit and Goal, and the
+larger text from the earlier text fix.
 
-Goals are still a placeholder. Habit reminders come later.
+The home-screen widget comes next.
 
 ## Build the APK
 1. Upload everything in this folder to your GitHub repository (main branch),
    replacing the old files. Keep `.github/workflows/build.yml` and `tool/`.
 2. Wait for the "Build APK" run to turn green on the Actions tab.
 3. Download `reminder-app-apk` from Artifacts and install `app-release.apk`
-   over the old one. Your saved tasks stay.
+   over the old one. Saved tasks, habits and goals stay.

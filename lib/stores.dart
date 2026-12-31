@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 import 'notifier.dart';
+import 'pin.dart';
 import 'theme.dart';
 
 class TaskStore extends ChangeNotifier {
@@ -52,8 +53,9 @@ class TaskStore extends ChangeNotifier {
   /// last win was two or more days ago.
   bool get showWelcomeBack => overdue.isNotEmpty && daysSinceLastWin >= 2;
 
-  Future<void> load() async {
+  Future<void> load({bool quiet = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (quiet) await prefs.reload();
     final raw = prefs.getString('tasks');
     if (raw != null) {
       final list = jsonDecode(raw) as List<dynamic>;
@@ -64,15 +66,16 @@ class TaskStore extends ChangeNotifier {
     _nextSlot = prefs.getInt('nextSlot') ?? 1;
     _lastWin = DateTime.tryParse(prefs.getString('lastWin') ?? '');
     notifyListeners();
-    await rescheduleAll();
+    if (!quiet) await rescheduleAll();
   }
 
-  Future<void> _save() async {
+  Future<void> save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         'tasks', jsonEncode(tasks.map((t) => t.toJson()).toList()));
     await prefs.setInt('nextSlot', _nextSlot);
     await prefs.setString('lastWin', _lastWin?.toIso8601String() ?? '');
+    await PinService.refresh();
   }
 
   /// Refills the nag schedule for every open task with a deadline.
@@ -96,7 +99,7 @@ class TaskStore extends ChangeNotifier {
       slot: _nextSlot++,
     );
     tasks.insert(0, t);
-    _save();
+    save();
     notifyListeners();
     Notifier.scheduleFor(t);
   }
@@ -105,7 +108,7 @@ class TaskStore extends ChangeNotifier {
   String complete(Task t) {
     t.done = true;
     _lastWin = DateTime.now();
-    _save();
+    save();
     notifyListeners();
     Notifier.cancelFor(t);
     return Praise.next();
@@ -113,7 +116,7 @@ class TaskStore extends ChangeNotifier {
 
   void undo(Task t) {
     t.done = false;
-    _save();
+    save();
     notifyListeners();
     Notifier.scheduleFor(t);
   }
@@ -121,7 +124,7 @@ class TaskStore extends ChangeNotifier {
   /// Moves the deadline (used by Tomorrow and Weekend).
   void move(Task t, DateTime newDue) {
     t.due = newDue;
-    _save();
+    save();
     notifyListeners();
     Notifier.scheduleFor(t);
   }
@@ -129,14 +132,14 @@ class TaskStore extends ChangeNotifier {
   /// Drop keeps the task in the log as skipped.
   void drop(Task t) {
     t.skipped = true;
-    _save();
+    save();
     notifyListeners();
     Notifier.cancelFor(t);
   }
 
   void restore(Task t) {
     t.skipped = false;
-    _save();
+    save();
     notifyListeners();
     Notifier.scheduleFor(t);
   }
@@ -147,13 +150,13 @@ class TaskStore extends ChangeNotifier {
       t.skipped = true;
       Notifier.cancelFor(t);
     }
-    _save();
+    save();
     notifyListeners();
   }
 
   void remove(Task t) {
     tasks.removeWhere((x) => x.id == t.id);
-    _save();
+    save();
     notifyListeners();
     Notifier.cancelFor(t);
   }
@@ -166,8 +169,9 @@ class HabitStore extends ChangeNotifier {
   String get _yesterday =>
       dayKey(DateTime.now().subtract(const Duration(days: 1)));
 
-  Future<void> load() async {
+  Future<void> load({bool quiet = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (quiet) await prefs.reload();
     final raw = prefs.getString('habits');
     if (raw != null) {
       final list = jsonDecode(raw) as List<dynamic>;
@@ -175,26 +179,29 @@ class HabitStore extends ChangeNotifier {
         ..clear()
         ..addAll(list.map((e) => Habit.fromJson(e as Map<String, dynamic>)));
     }
-    rollover();
+    rollover(persist: !quiet);
   }
 
-  Future<void> _save() async {
+  Future<void> save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         'habits', jsonEncode(habits.map((h) => h.toJson()).toList()));
+    await PinService.refresh();
   }
 
   /// Each new day starts fresh: progress goes back to zero.
-  void rollover() {
+  void rollover({bool persist = true}) {
     final today = _today;
+    var changed = false;
     for (final h in habits) {
       if (h.day != today) {
         h.day = today;
         h.progress = 0;
         h.timerEnd = null;
+        changed = true;
       }
     }
-    _save();
+    if (changed && persist) save();
     notifyListeners();
   }
 
@@ -217,13 +224,13 @@ class HabitStore extends ChangeNotifier {
         day: _today,
       ),
     );
-    _save();
+    save();
     notifyListeners();
   }
 
   void remove(Habit h) {
     habits.removeWhere((x) => x.id == h.id);
-    _save();
+    save();
     notifyListeners();
   }
 
@@ -259,7 +266,7 @@ class HabitStore extends ChangeNotifier {
         praise = Praise.next();
       }
     }
-    _save();
+    save();
     notifyListeners();
     return praise;
   }
@@ -269,19 +276,19 @@ class HabitStore extends ChangeNotifier {
     final wasDone = h.done;
     h.progress -= 1;
     if (wasDone && !h.done) _markIncomplete(h);
-    _save();
+    save();
     notifyListeners();
   }
 
   void startTimer(Habit h) {
     h.timerEnd = DateTime.now().add(Duration(minutes: h.target));
-    _save();
+    save();
     notifyListeners();
   }
 
   void stopTimer(Habit h) {
     h.timerEnd = null;
-    _save();
+    save();
     notifyListeners();
   }
 
@@ -290,7 +297,7 @@ class HabitStore extends ChangeNotifier {
     h.timerEnd = null;
     h.progress = h.target;
     _markComplete(h);
-    _save();
+    save();
     notifyListeners();
     return Praise.next();
   }
@@ -299,7 +306,74 @@ class HabitStore extends ChangeNotifier {
     h.progress = 0;
     h.timerEnd = null;
     _markIncomplete(h);
-    _save();
+    save();
+    notifyListeners();
+  }
+}
+
+class GoalStore extends ChangeNotifier {
+  final List<Goal> goals = [];
+
+  List<Goal> get open => goals.where((g) => !g.complete).toList();
+
+  Future<void> load({bool quiet = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (quiet) await prefs.reload();
+    final raw = prefs.getString('goals');
+    if (raw != null) {
+      final list = jsonDecode(raw) as List<dynamic>;
+      goals
+        ..clear()
+        ..addAll(list.map((e) => Goal.fromJson(e as Map<String, dynamic>)));
+    }
+    notifyListeners();
+  }
+
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        'goals', jsonEncode(goals.map((g) => g.toJson()).toList()));
+    await PinService.refresh();
+  }
+
+  void add(String title, int groups, int perGroup, DateTime end) {
+    goals.insert(
+      0,
+      Goal(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        title: title,
+        groups: groups,
+        perGroup: perGroup,
+        end: end,
+      ),
+    );
+    save();
+    notifyListeners();
+  }
+
+  void remove(Goal g) {
+    goals.removeWhere((x) => x.id == g.id);
+    save();
+    notifyListeners();
+  }
+
+  /// Ticks off one step or module. Returns a praise line.
+  String addStep(Goal g) {
+    if (g.complete) return Praise.next();
+    g.done += 1;
+    save();
+    notifyListeners();
+    if (g.complete) return 'Goal complete! ${Praise.next()}';
+    if (g.groups > 1 && g.done % g.perGroup == 0) {
+      return 'Course ${g.done ~/ g.perGroup} complete! ${Praise.next()}';
+    }
+    return Praise.next();
+  }
+
+  void undoStep(Goal g) {
+    if (g.done <= 0) return;
+    g.done -= 1;
+    save();
     notifyListeners();
   }
 }
