@@ -199,3 +199,32 @@ class HorizonChips extends StatelessWidget {
     );
   }
 }
+
+
+/// Asks before deleting, so a tap or long-press never removes something by
+/// accident. Used by tasks, habits and goals.
+Future<void> confirmDelete(
+    BuildContext context, String what, VoidCallback onDelete) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.surface,
+      title: Text('Delete "$what"?',
+          style: const TextStyle(color: AppColors.text, fontSize: 17)),
+      content: const Text('This removes it from your board for good.',
+          style: TextStyle(color: AppColors.muted, fontSize: 14)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Keep it'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Delete',
+              style: TextStyle(color: Color(0xFFF08A8A))),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) onDelete();
+}

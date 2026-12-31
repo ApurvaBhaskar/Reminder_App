@@ -1,3 +1,5 @@
+import 'dart:ui' show DartPluginRegistrant;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -9,6 +11,13 @@ import 'models.dart';
 import 'notifier.dart';
 import 'stores.dart';
 import 'theme.dart';
+
+/// Runs when a button on the card is tapped while the app is closed.
+@pragma('vm:entry-point')
+void pinBackgroundHandler(NotificationResponse response) {
+  DartPluginRegistrant.ensureInitialized();
+  PinService.handleAction(response.actionId);
+}
 
 enum PinType { task, habit, goal }
 
@@ -132,9 +141,10 @@ class PinService {
     late PinCardData data;
     final actions = <AndroidNotificationAction>[];
 
+    // Only Open brings the app forward. Everything else acts in place.
     AndroidNotificationAction act(String id, String text) =>
         AndroidNotificationAction(id, text,
-            showsUserInterface: true, cancelNotification: false);
+            showsUserInterface: id == 'open', cancelNotification: false);
 
     switch (item.type) {
       case PinType.task:

@@ -20,8 +20,11 @@ class _GoalPageState extends State<GoalPage> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final all = store.active;
-    final shown =
-        filter == null ? all : all.where((g) => g.horizonIndex == filter).toList();
+    final open = all.where((g) => !g.complete).toList();
+    final completedList = all.where((g) => g.complete).toList();
+    final shown = (filter == null
+            ? open
+            : open.where((g) => g.horizonIndex == filter).toList());
     final finished = all.where((g) => g.complete).length;
     final due = store.checkInsDue;
     final archived = store.archivedGoals;
@@ -88,8 +91,49 @@ class _GoalPageState extends State<GoalPage> {
                 ),
                 child: const Icon(Icons.delete_outline, color: AppColors.white),
               ),
-              child: GoalCard(goal: g, store: store),
+              child: GestureDetector(
+                onLongPress: () =>
+                    confirmDelete(context, g.title, () => store.remove(g)),
+                child: GoalCard(goal: g, store: store),
+              ),
             ),
+        if (completedList.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(2, 12, 0, 6),
+            child: Text('COMPLETED',
+                style: TextStyle(
+                    fontSize: 12, letterSpacing: 0.6, color: AppColors.muted)),
+          ),
+          for (final g in completedList)
+            GestureDetector(
+              onLongPress: () =>
+                  confirmDelete(context, g.title, () => store.remove(g)),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.taskGreen,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle, color: AppColors.white, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(g.title,
+                          style: const TextStyle(
+                              fontSize: 15, color: AppColors.white)),
+                    ),
+                    GestureDetector(
+                      onTap: () => store.undoStep(g),
+                      child: const Text('Undo',
+                          style: TextStyle(fontSize: 14, color: AppColors.white)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
         if (archived.isNotEmpty) ...[
           const Padding(
             padding: EdgeInsets.fromLTRB(2, 12, 0, 6),

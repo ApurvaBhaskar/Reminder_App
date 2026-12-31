@@ -676,11 +676,14 @@ class _TaskCardState extends State<TaskCard> {
         ),
         child: const Icon(Icons.delete_outline, color: AppColors.white),
       ),
-      child: Opacity(
-        opacity: muted ? 0.55 : 1,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: card,
+      child: GestureDetector(
+        onLongPress: () => confirmDelete(context, t.title, () => store.remove(t)),
+        child: Opacity(
+          opacity: muted ? 0.55 : 1,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: card,
+          ),
         ),
       ),
     );

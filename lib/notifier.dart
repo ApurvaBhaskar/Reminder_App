@@ -64,6 +64,7 @@ class Notifier {
         onDidReceiveNotificationResponse: (NotificationResponse r) {
           PinService.handleAction(r.actionId);
         },
+        onDidReceiveBackgroundNotificationResponse: pinBackgroundHandler,
       );
       await _android?.createNotificationChannel(
         const AndroidNotificationChannel(

@@ -72,11 +72,15 @@ class _HabitPageState extends State<HabitPage> {
                 ),
                 child: const Icon(Icons.delete_outline, color: AppColors.white),
               ),
-              child: switch (h.type) {
-                HabitType.count => CountCard(habit: h, store: store),
-                HabitType.yesNo => YesNoCard(habit: h, store: store),
-                HabitType.timed => TimedCard(habit: h, store: store),
-              },
+              child: GestureDetector(
+                onLongPress: () =>
+                    confirmDelete(context, h.title, () => store.remove(h)),
+                child: switch (h.type) {
+                  HabitType.count => CountCard(habit: h, store: store),
+                  HabitType.yesNo => YesNoCard(habit: h, store: store),
+                  HabitType.timed => TimedCard(habit: h, store: store),
+                },
+              ),
             ),
       ],
     );
